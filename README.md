@@ -10,6 +10,9 @@ from first principles in Python and cross-checked against pandapower.
 
 ![IEEE 14-bus voltage profile: our NR vs pandapower](docs/img/voltage_profile_ieee14.png)
 
+
+📄 **Project poster:** [PDF](docs/poster/poster.pdf) · [PNG](docs/poster/poster.png) — one-page summary of motivation, method, results and limitations.
+
 ## Why
 
 Power-system engineering is easiest to understand when the equations are
