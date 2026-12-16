@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build and execute the four teaching notebooks.
+"""Build and execute the five teaching notebooks.
 
 Without ``--check`` the notebooks are written to ``notebooks/`` with stored
 outputs.  With ``--check`` every notebook is executed in memory and nothing
@@ -573,11 +573,407 @@ independent two-state generating units and a lossless copper-plate system.
 ]
 
 
+NOTEBOOK_05 = [
+    (
+        "markdown",
+        r"""# 05 — N-1 Contingency and Resilience Screening
+
+A secure power system must survive the unexpected loss of any single branch.
+Following standard contingency-screening practice, we assess the intact
+**base case first** and report its pre-existing conditions separately.  For
+each branch $k$ we rebuild the network without that branch and check:
+
+0. **Base case** — solve the intact network, record PQ-bus voltages outside
+   $[v_{\min}, v_{\max}]$ and branch overloads as `base-case conditions`.
+1. **Connectivity** — a breadth-first search on the remaining branches detects
+   whether the outage islands part of the network.  Islanded cases stop here.
+2. **AC load flow** — the polar Newton–Raphson solver from `psnb.loadflow` is
+   run on the surviving network; non-convergence is recorded as `diverged`.
+3. **Voltage limits (PQ buses only)** — every load bus must satisfy
+   $v_{\min} \le |V_i| \le v_{\max}$.  PV and slack buses are held at their
+   generator voltage setpoints, so they are not flagged for voltage limits.
+4. **Branch loadings** — apparent flow $S_{ij} = \max(|S_{ij}^{\text{from}}|,
+   |S_{ij}^{\text{to}}|)$ is compared with a branch rating $S^{\text{rating}}$.
+
+A contingency counts as a `violations` outcome only when it creates a **new**
+violation or **worsens** a pre-existing one beyond a small tolerance (0.005 p.u.
+voltage deterioration at a bus already outside the band, or increased loading
+on an already-overloaded branch).  Both lists are stored as `new_violations`
+and `worsened_violations`; merely inheriting a pre-existing base-case condition
+leaves the contingency `secure`.
+
+The severity performance index combines thermal and voltage stress from the new
+and worsened violations only:
+
+$$
+\text{PI} = \sum_{S_{ij} > S_{ij}^{\text{rating}}}
+\left(\frac{S_{ij}}{S_{ij}^{\text{rating}}}\right)^{2n}
++ \sum_{|V_i| \text{ outside band}}
+\left(\frac{|V_i| - V_i^{\text{limit}}}{V_i^{\text{limit}}}\right)^2,
+\qquad n = 2,
+$$
+
+so overloaded branches enter with their loading ratio to the fourth power, and
+the index is zero when there are no contingency violations.  Islanding and
+divergence are separate non-numeric categories (their severity is `None`), so
+they are excluded from the numeric severity ranking (the screening figure shows
+islanding as a separate grey hatched bar).
+
+**Ratings:** IEEE 14-bus branches use the published thermal limits (`rate_a`,
+MVA) from PGLib-OPF case `pglib_opf_case14_ieee` (IEEE PES PGLib-OPF,
+CC BY 4.0, https://github.com/power-grid-lib/pglib-opf), exposed by
+`ratings_pglib_case14()` and stored on `case14()` branches.  The optional
+`ratings_from_base_case` remains available as a stress-test heuristic
+(130 % of base-case apparent flow, 10 MVA floor) but is not the default.
+""",
+    ),
+    (
+        "code",
+        "from pathlib import Path\n"
+        "\n"
+        "import matplotlib.pyplot as plt\n"
+        "\n"
+        "from psnb import (\n"
+        "    BranchLoading,\n"
+        "    VoltageViolation,\n"
+        "    assess_base_case,\n"
+        "    case14,\n"
+        "    n_minus_1,\n"
+        "    ratings_pglib_case14,\n"
+        "    resilience_summary,\n"
+        "    severity_index,\n"
+        ")",
+    ),
+    ("code", STYLE),
+    (
+        "markdown",
+        r"""## Code — base case first, then screen every branch
+
+All 20 branches (17 lines and 3 transformers) are tripped one at a time.
+Voltage limits use the screening defaults $v_{\min}=0.94$, $v_{\max}=1.06$ p.u.
+The IEEE 14-bus case fixes PV bus 6 at 1.07 p.u. and bus 8 (a synchronous
+condenser) at 1.09 p.u.; because generator buses hold their setpoints they are
+excluded from the voltage-limit check.  The remaining pre-existing base-case
+condition is the PQ bus 7 voltage just above 1.06 p.u., reported separately
+below and not counted against every outage.
+""",
+    ),
+    (
+        "code",
+        r'''net = case14()
+ratings = ratings_pglib_case14()
+base = assess_base_case(net, v_min=0.94, v_max=1.06, ratings_mva=ratings)
+results = n_minus_1(
+    net, v_min=0.94, v_max=1.06, ratings_mva=ratings, base_case=base
+)
+summary = resilience_summary(results)
+ISLANDING_ANNOTATION = "islanding — loss of bus 8 (synchronous condenser)"
+
+
+def status_text(res):
+    return ISLANDING_ANNOTATION if res.status == "islanding" else res.status
+
+
+def violation_type_counts(res):
+    violations = [*res.new_violations, *res.worsened_violations]
+    high = sum(
+        1
+        for violation in violations
+        if isinstance(violation, VoltageViolation) and violation.kind == "high"
+    )
+    low = sum(
+        1
+        for violation in violations
+        if isinstance(violation, VoltageViolation) and violation.kind == "low"
+    )
+    overload = sum(
+        1 for violation in violations if isinstance(violation, BranchLoading)
+    )
+    return high, low, overload
+
+
+def severity_text(res):
+    pi = severity_index(res)
+    return "n/a" if pi is None else f"{pi:.4g}"
+
+
+print("Base-case conditions (assessed first; PQ buses only)")
+print(
+    f"status={base.status}  minVm={base.min_vm:.4f}  maxVm={base.max_vm:.4f}  "
+    f"conditions={base.condition_count}"
+)
+if base.voltage_violations:
+    for violation in base.voltage_violations:
+        print(
+            f"  pre-existing voltage violation: bus {violation.bus} = "
+            f"{violation.vm:.4f} p.u. ({violation.kind}, limit {violation.limit:.3f})"
+        )
+else:
+    print("  pre-existing voltage violations: none")
+if base.overloads:
+    for loading in base.overloads:
+        print(
+            f"  pre-existing overload: {loading.from_bus}-{loading.to_bus} "
+            f"at {loading.loading_pct:.1f}%"
+        )
+else:
+    print("  pre-existing overloads: none")
+print("  (PV/slack buses held at setpoint are excluded from voltage-limit checks)")
+
+new_total = sum(len(res.new_violations) for res in results)
+worsened_total = sum(len(res.worsened_violations) for res in results)
+print(
+    f"\nContingency summary: total={summary.total}  secure={summary.secure}  "
+    f"violations={summary.violations}  islanding={summary.islanding}  "
+    f"diverged={summary.diverged}"
+)
+print(f"Contingency violations: new={new_total}  worsened={worsened_total}")
+print(
+    f"Violation types (new+worsened): PQ voltage high={summary.pq_voltage_high}  "
+    f"PQ voltage low={summary.pq_voltage_low}  overload={summary.overload}"
+)
+
+status_width = max(len(status_text(res)) for res in results)
+print(
+    f"\n{'id':>2} {'branch':<7} {'type':<11} {'status':<{status_width}} "
+    f"{'min |V|':>8} {'max |V|':>8} {'new':>3} {'worse':>5} "
+    f"{'PQhi':>4} {'PQlo':>4} {'ovl':>3} {'PI':>10}"
+)
+for res in results:
+    min_v = "-" if res.min_vm is None else f"{res.min_vm:.4f}"
+    max_v = "-" if res.max_vm is None else f"{res.max_vm:.4f}"
+    high, low, overload = violation_type_counts(res)
+    print(
+        f"{res.outage_id:>2} {res.branch_label:<7} {res.branch_type:<11} "
+        f"{status_text(res):<{status_width}} {min_v:>8} {max_v:>8} "
+        f"{len(res.new_violations):>3} {len(res.worsened_violations):>5} "
+        f"{high:>4} {low:>4} {overload:>3} {severity_text(res):>10}"
+    )
+
+print("\nWorst 5 numeric contingencies (islanding excluded from severity ranking)")
+for res in summary.worst:
+    print(
+        f"  {res.outage_id:>2} {res.branch_label:<7} "
+        f"{res.status:<10} PI={severity_text(res)}"
+    )''',
+    ),
+    (
+        "markdown",
+        r"""## Result — what fails and why
+
+The two-panel figure keeps all 20 branch outages on the x axis.  The top panel
+shows the worst post-contingency branch loading in % of its PGLib-OPF rating:
+orange bars exceed the 100 % thermal limit, muted blue bars stay within rating,
+and the islanding outage (10, line 7–8: *islanding — loss of bus 8 (synchronous
+condenser)*) is a grey hatched bar because no post-contingency load flow exists.
+The bottom panel shows the maximum PQ-bus voltage after each outage: orange
+dots are new or worsened high-voltage violations above the 1.06 p.u. limit,
+while the thin reference line marks the base-case maximum PQ voltage.
+""",
+    ),
+    (
+        "code",
+        r'''bus_types = {bus.name: bus.bus_type for bus in net.buses}
+base_max_pq = max(
+    float(vm)
+    for name, vm in zip(base.bus_names, base.vm)
+    if bus_types[name] == "PQ"
+)
+x_positions = list(range(len(results)))
+branch_labels = [res.branch_label for res in results]
+island_x = [
+    index for index, res in enumerate(results) if res.status == "islanding"
+]
+converged = [
+    (index, res)
+    for index, res in enumerate(results)
+    if res.status != "islanding"
+]
+
+fig, (ax_load, ax_volt) = plt.subplots(
+    2,
+    1,
+    figsize=(13.0, 7.6),
+    dpi=160,
+    sharex=True,
+    gridspec_kw={"height_ratios": [1.25, 1.0]},
+)
+grey = "#64748b"
+
+loadings = []
+for index, res in converged:
+    worst = max(
+        (
+            loading.loading_pct
+            for loading in res.branch_loadings
+            if loading.loading_pct is not None
+        ),
+        default=0.0,
+    )
+    loadings.append(worst)
+    ax_load.bar(
+        index,
+        worst,
+        width=0.72,
+        color=ORANGE if worst > 100.0 else BLUE,
+        alpha=1.0 if worst > 100.0 else 0.55,
+        edgecolor="none",
+        zorder=3,
+    )
+load_ceiling = max(max(loadings, default=100.0) * 1.12, 120.0)
+ax_load.set_ylim(0.0, load_ceiling)
+for index in island_x:
+    ax_load.bar(
+        index,
+        load_ceiling,
+        width=0.72,
+        color=grey,
+        edgecolor=grey,
+        hatch="///",
+        alpha=0.35,
+        linewidth=0.0,
+        zorder=2,
+    )
+    ax_load.text(
+        index,
+        load_ceiling * 0.96,
+        "islanding",
+        ha="center",
+        va="top",
+        rotation=90,
+        fontsize=8,
+        color=FG,
+        zorder=5,
+    )
+ax_load.axhline(100.0, color=FG, linestyle="--", linewidth=1.2, zorder=4)
+ax_load.text(
+    len(results) - 0.5,
+    102.0,
+    "100 % rating",
+    ha="right",
+    va="bottom",
+    fontsize=8,
+    color=FG,
+)
+ax_load.set_ylabel("Worst branch loading\n(% of PGLib rating)")
+ax_load.set_title(
+    "IEEE 14-bus N-1 screening with PGLib-OPF ratings — what fails and why",
+    fontsize=13,
+    pad=10,
+)
+
+volt_y = []
+violation_x = []
+violation_y = []
+other_x = []
+other_y = []
+for index, res in converged:
+    pq_values = [
+        float(vm)
+        for name, vm in zip(base.bus_names, res.vm)
+        if bus_types[name] == "PQ"
+    ]
+    value = max(pq_values)
+    violated = bool(res.new_voltage_violations or res.worsened_voltage_violations)
+    volt_y.append(value)
+    if value > 1.06 and violated:
+        violation_x.append(index)
+        violation_y.append(value)
+    else:
+        other_x.append(index)
+        other_y.append(value)
+
+ax_volt.scatter(
+    other_x,
+    other_y,
+    s=52,
+    color=BLUE,
+    alpha=0.65,
+    edgecolors="none",
+    zorder=4,
+    label="other outages",
+)
+ax_volt.scatter(
+    violation_x,
+    violation_y,
+    s=62,
+    color=ORANGE,
+    edgecolors="none",
+    zorder=5,
+    label="new/worsened violation",
+)
+ax_volt.axhline(
+    1.06,
+    color=FG,
+    linestyle="--",
+    linewidth=1.2,
+    label="1.06 p.u. limit",
+    zorder=2,
+)
+ax_volt.axhline(
+    base_max_pq,
+    color=BLUE,
+    linestyle="-",
+    linewidth=0.9,
+    alpha=0.8,
+    label="base case",
+    zorder=2,
+)
+y_values = [*volt_y, base_max_pq, 1.06]
+ax_volt.set_ylim(min(y_values) - 0.004, max(y_values) + 0.003)
+ax_volt.set_ylabel("Max PQ-bus |V| (p.u.)")
+ax_volt.set_xlabel("Outage branch")
+ax_volt.set_xticks(x_positions, branch_labels, rotation=45, ha="right", fontsize=8.5)
+ax_volt.set_xlim(-0.6, len(results) - 0.4)
+ax_volt.legend(
+    loc="upper left",
+    frameon=True,
+    facecolor=BG,
+    edgecolor=GRID,
+    fontsize=8,
+    labelcolor=FG,
+)
+
+for axes in (ax_load, ax_volt):
+    axes.grid(True, axis="y", alpha=0.25, linestyle="--")
+    axes.set_axisbelow(True)
+    for spine in axes.spines.values():
+        spine.set_color(GRID)
+
+fig.tight_layout()
+out_path = Path("docs/img/n1_severity_ieee14.png")
+out_path.parent.mkdir(parents=True, exist_ok=True)
+fig.savefig(out_path)
+plt.show()''',
+    ),
+    (
+        "markdown",
+        r"""## Interpretation
+
+The Newton–Raphson iteration converged quickly (four updates from a flat
+start) because the Jacobian captures the full AC network sensitivity.  The
+reported branch flows are computed from $I_{ij} = y_{ff}V_i + y_{ft}V_j$ and
+their sum satisfies the system active-power balance
+$P_{\text{gen}} = P_{\text{load}} + P_{\text{loss}}$.
+
+The remaining reactive power mismatch on the slack machine is determined by
+the solution; PV reactive outputs are whatever is needed to hold the specified
+voltage magnitudes.  The converter script `examples/validate.py` loads the same
+inputs into pandapower and verifies that the maximum differences are below the
+tolerance used in the test suite.  Limits on generator reactive power are not
+enforced in this educational model, and network shunt elements follow the
+MATPOWER data (bus 9 has a 19 Mvar shunt capacitor).
+""",
+    ),
+]
+
+
 NOTEBOOKS = {
     "01_load_flow.ipynb": NOTEBOOK_01,
     "02_short_circuit.ipynb": NOTEBOOK_02,
     "03_economic_dispatch.ipynb": NOTEBOOK_03,
     "04_reliability_lole.ipynb": NOTEBOOK_04,
+    "05_n_minus_1_resilience.ipynb": NOTEBOOK_05,
 }
 
 

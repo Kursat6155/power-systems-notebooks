@@ -35,6 +35,7 @@ validation table:
 ```bash
 python examples/validate.py
 python examples/lole_curve.py
+python examples/n1_resilience.py
 ```
 
 ## Guidelines
