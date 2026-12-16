@@ -7,9 +7,13 @@ from psnb import (
     GeneratorCost,
     Line,
     Network,
+    assess_base_case,
     case14,
     economic_dispatch,
+    n_minus_1,
+    ratings_pglib_case14,
     reliability_indices,
+    resilience_summary,
     run_loadflow,
     symmetrical_fault,
 )
@@ -45,3 +49,22 @@ fleet = [
 ]
 rel = reliability_indices(fleet, [150.0] * 8760)
 print(f"LOLP = {rel.lolp:.5f}, LOLE = {rel.lole_hours:.3f} h/year")
+
+# 5. N-1 branch contingency screening on IEEE 14-bus (PGLib-OPF thermal ratings)
+net14 = case14()
+ratings = ratings_pglib_case14()
+base14 = assess_base_case(net14, ratings_mva=ratings)
+print(
+    f"N-1 IEEE 14-bus base-case conditions: "
+    f"{len(base14.voltage_violations)} voltage, {len(base14.overloads)} overload"
+)
+n1 = n_minus_1(net14, ratings_mva=ratings, base_case=base14)
+n1_summary = resilience_summary(n1)
+new_total = sum(len(result.new_violations) for result in n1)
+worsened_total = sum(len(result.worsened_violations) for result in n1)
+print(
+    f"N-1 IEEE 14-bus: {n1_summary.total} outages, {n1_summary.secure} secure, "
+    f"{n1_summary.violations} violations (new={new_total}, worsened={worsened_total}; "
+    f"PQ high={n1_summary.pq_voltage_high}, PQ low={n1_summary.pq_voltage_low}, "
+    f"overload={n1_summary.overload}), {n1_summary.islanding} islanding"
+)

@@ -1,0 +1,26 @@
+# Data notices and attribution
+
+## IEEE 14-bus branch thermal ratings (PGLib-OPF)
+
+The default branch thermal limits used by `psnb.case14()` and returned by
+`psnb.ratings_pglib_case14()` are the `rate_a` values (MVA) from the IEEE PES
+PGLib-OPF benchmark case `pglib_opf_case14_ieee`:
+
+- Source: PGLib-OPF, https://github.com/power-grid-lib/pglib-opf
+  (`pglib_opf_case14_ieee.m`, branch `RATE_A` column)
+- Attribution: IEEE PES PGLib-OPF
+- License: Creative Commons Attribution 4.0 International (CC BY 4.0),
+  https://creativecommons.org/licenses/by/4.0/
+
+Published `rate_a` values in MVA by from-to bus pair:
+
+```text
+1-2   472    1-5   128    2-3   145    2-4   158
+2-5   161    3-4   160    4-5   664    4-7   141
+4-9    53    5-6   117    6-11  134    6-12  104
+6-13  201    7-8   167    7-9   267    9-10  325
+9-14   99   10-11  141   12-13   99   13-14   76
+```
+
+The underlying IEEE 14-bus network data in `psnb.case14()` are transcribed
+from MATPOWER's `case14.m` (see `src/psnb/cases.py` and the README).

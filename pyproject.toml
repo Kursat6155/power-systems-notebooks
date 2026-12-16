@@ -4,14 +4,14 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "psnb"
-version = "0.1.0"
-description = "Classic power-system calculations from first principles, cross-checked against pandapower."
+version = "0.2.0"
+description = "Classic power-system calculations from first principles, with N-1 resilience screening, cross-checked against pandapower."
 readme = "README.md"
 requires-python = ">=3.10"
 license = "MIT"
 license-files = ["LICENSE"]
 authors = [{ name = "Kürşat Deniz" }]
-keywords = ["power-systems", "load-flow", "short-circuit", "economic-dispatch", "reliability"]
+keywords = ["power-systems", "load-flow", "short-circuit", "economic-dispatch", "reliability", "n-1-contingency", "resilience"]
 classifiers = [
     "Development Status :: 3 - Alpha",
     "Intended Audience :: Education",
