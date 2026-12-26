@@ -13,6 +13,18 @@ from first principles in Python and cross-checked against pandapower.
 
 📄 **Project poster:** [PDF](docs/poster/poster.pdf) · [PNG](docs/poster/poster.png) — one-page summary of motivation, method, results and limitations.
 
+## Run it in your browser
+
+No installation needed; Google Colab asks for a Google account.
+
+| Notebook | Read | Run |
+| --- | --- | --- |
+| AC load flow with Newton-Raphson | [view](notebooks/01_load_flow.ipynb) | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/Kursat6155/power-systems-notebooks/blob/main/notebooks/01_load_flow.ipynb) |
+| Three-phase short circuit | [view](notebooks/02_short_circuit.ipynb) | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/Kursat6155/power-systems-notebooks/blob/main/notebooks/02_short_circuit.ipynb) |
+| Economic dispatch | [view](notebooks/03_economic_dispatch.ipynb) | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/Kursat6155/power-systems-notebooks/blob/main/notebooks/03_economic_dispatch.ipynb) |
+| Generation reliability (LOLP, LOLE) | [view](notebooks/04_reliability_lole.ipynb) | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/Kursat6155/power-systems-notebooks/blob/main/notebooks/04_reliability_lole.ipynb) |
+| N-1 contingency screening | [view](notebooks/05_n_minus_1_resilience.ipynb) | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/Kursat6155/power-systems-notebooks/blob/main/notebooks/05_n_minus_1_resilience.ipynb) |
+
 ## Why
 
 Power-system engineering is easiest to understand when the equations are
@@ -366,6 +378,14 @@ power-systems-notebooks/
 ├── CONTRIBUTING.md
 └── CHANGELOG.md
 ```
+
+## Related projects
+
+- [grid-operator-sim](https://github.com/Kursat6155/grid-operator-sim): frequency, cascades and a year of grid operation, with a [browser game](https://kursat6155.github.io/grid-operator-sim/).
+- [microgrid-energy-manager](https://github.com/Kursat6155/microgrid-energy-manager): rules, optimisation and reinforcement learning compared on one microgrid and one unseen year.
+- [problem-of-the-week](https://github.com/Kursat6155/problem-of-the-week): one short engineering problem every week with a machine-checked answer.
+
+All projects by topic: [topic explorer](https://kursat6155.github.io/strategos-portfolio/).
 
 ## Contributing
 

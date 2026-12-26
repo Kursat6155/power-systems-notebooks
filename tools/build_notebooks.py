@@ -977,6 +977,25 @@ NOTEBOOKS = {
 }
 
 
+COLAB = "https://colab.research.google.com/github/Kursat6155/power-systems-notebooks/blob/main/notebooks/"
+
+SETUP = """# Installs the package when it is missing, for example in Google Colab.
+import importlib.util
+
+if importlib.util.find_spec("psnb") is None:
+    %pip install -q git+https://github.com/Kursat6155/power-systems-notebooks@v0.2.0"""
+
+
+def with_setup(filename: str, cells: list[tuple[str, str]]) -> list[tuple[str, str]]:
+    """Add an "Open in Colab" badge and an install cell to a notebook."""
+    kind, first = cells[0]
+    if kind != "markdown":
+        raise ValueError(f"{filename} must start with a markdown cell")
+    title, _, rest = first.partition("\n")
+    badge = f"[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)]({COLAB}{filename})"
+    return [(kind, f"{title}\n\n{badge}\n{rest}"), ("code", SETUP), *cells[1:]]
+
+
 def build_notebook(cells: list[tuple[str, str]]) -> nbformat.NotebookNode:
     notebook = nbformat.v4.new_notebook()
     notebook.metadata["kernelspec"] = {
@@ -1021,7 +1040,7 @@ def main() -> int:
 
     ensure_kernel()
     for filename, cells in NOTEBOOKS.items():
-        notebook = build_notebook(cells)
+        notebook = build_notebook(with_setup(filename, cells))
         client = NotebookClient(
             notebook,
             timeout=180,
