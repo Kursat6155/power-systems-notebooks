@@ -385,6 +385,7 @@ power-systems-notebooks/
 - [microgrid-energy-manager](https://github.com/Kursat6155/microgrid-energy-manager): rules, optimisation and reinforcement learning compared on one microgrid and one unseen year.
 - [problem-of-the-week](https://github.com/Kursat6155/problem-of-the-week): one short engineering problem every week with a machine-checked answer.
 - [guard-the-grid](https://github.com/Kursat6155/guard-the-grid): stop false meter readings that no alarm can see, at the lowest possible price
+- [fewer-lines-more-power](https://github.com/Kursat6155/fewer-lines-more-power): switch off power lines and deliver more, with a proven maximum
 
 All projects by topic: [topic explorer](https://kursat6155.github.io/strategos-portfolio/).
 
