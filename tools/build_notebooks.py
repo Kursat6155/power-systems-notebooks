@@ -1317,12 +1317,12 @@ pricing, not a production market solver.
 ### Answers
 
 1. Bus 1 can send only 30 MW, so G1 produces 30 MW and G2 produces 70 MW:
-   cost $30 \times 10 + 70 \times 50 = 3800$ \$/h.  The prices are still
+   cost 30 × 10 + 70 × 50 = 3800 \$/h.  The prices are still
    $\lambda_1 = 10$ \$/MWh and $\lambda_2 = 50$ \$/MWh because both generators
    remain between their limits.  The line congestion price is
-   $\mu = 50 - 10 = 40$ \$/MWh, and the rent is $40 \times 30 = 1200$ \$/h,
-   matching load payment $100 \times 50 = 5000$ \$/h minus generator revenue
-   $30 \times 10 + 70 \times 50 = 3800$ \$/h.
+   $\mu = 50 - 10 = 40$ \$/MWh, and the rent is 40 × 30 = 1200 \$/h,
+   matching load payment 100 × 50 = 5000 \$/h minus generator revenue
+   30 × 10 + 70 × 50 = 3800 \$/h.
 2. The cost increases by about $0.01 \times 10 = 0.10$ dollars per hour, giving a
    marginal price of 10 \$/MWh, equal to `res5.prices["5"]`.  Brighton at bus 5
    is the marginal unit (cost 10 \$/MWh) and has 133.5 MW of headroom, so it
