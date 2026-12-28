@@ -1,8 +1,9 @@
 # power-systems-notebooks
 
 Classic power-system calculations — load flow, short circuit, economic dispatch,
-generation reliability and N-1 contingency/resilience screening — implemented
-from first principles in Python and cross-checked against pandapower.
+DC optimal power flow with nodal prices, generation reliability and N-1
+contingency/resilience screening — implemented from first principles in Python
+and cross-checked against pandapower and published PGLib-OPF baselines.
 
 [![CI](https://github.com/Kursat6155/power-systems-notebooks/actions/workflows/ci.yml/badge.svg)](https://github.com/Kursat6155/power-systems-notebooks/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
@@ -13,6 +14,8 @@ from first principles in Python and cross-checked against pandapower.
 
 📄 **Project poster:** [PDF](docs/poster/poster.pdf) · [PNG](docs/poster/poster.png) — one-page summary of motivation, method, results and limitations.
 
+⚡ **New in 0.3: [electricity market prices](#electricity-market-nodal-prices).** Why can power cost 45 \$/MWh at a bus when the most expensive generator asks for 23? Costs match three published reference values.
+
 ## Run it in your browser
 
 No installation needed; Google Colab asks for a Google account.
@@ -22,6 +25,7 @@ No installation needed; Google Colab asks for a Google account.
 | AC load flow with Newton-Raphson | [view](notebooks/01_load_flow.ipynb) | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/Kursat6155/power-systems-notebooks/blob/main/notebooks/01_load_flow.ipynb) |
 | Three-phase short circuit | [view](notebooks/02_short_circuit.ipynb) | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/Kursat6155/power-systems-notebooks/blob/main/notebooks/02_short_circuit.ipynb) |
 | Economic dispatch | [view](notebooks/03_economic_dispatch.ipynb) | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/Kursat6155/power-systems-notebooks/blob/main/notebooks/03_economic_dispatch.ipynb) |
+| DC optimal power flow and nodal prices | [view](notebooks/06_dc_opf_nodal_prices.ipynb) | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/Kursat6155/power-systems-notebooks/blob/main/notebooks/06_dc_opf_nodal_prices.ipynb) |
 | Generation reliability (LOLP, LOLE) | [view](notebooks/04_reliability_lole.ipynb) | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/Kursat6155/power-systems-notebooks/blob/main/notebooks/04_reliability_lole.ipynb) |
 | N-1 contingency screening | [view](notebooks/05_n_minus_1_resilience.ipynb) | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/Kursat6155/power-systems-notebooks/blob/main/notebooks/05_n_minus_1_resilience.ipynb) |
 
@@ -57,8 +61,8 @@ python3 -m venv .venv
 pip install -e '.[dev]'
 ```
 
-Runtime dependencies are only `numpy`; `matplotlib`, `pytest`, `nbformat`,
-`nbclient`, `ipykernel` and `pandapower` are in the `dev` extra.
+Runtime dependencies are `numpy` and `scipy`; `matplotlib`, `pytest`,
+`nbformat`, `nbclient`, `ipykernel` and `pandapower` are in the `dev` extra.
 
 ## Quickstart
 
@@ -165,6 +169,14 @@ N-1 IEEE 14-bus: 20 outages, 12 secure, 7 violations (new=8, worsened=2; PQ high
   using the Zbus Thevenin method with generator subtransient reactances.
 - `psnb.dispatch` — lossless economic dispatch with quadratic cost curves,
   generator limits and lambda iteration.
+- `psnb.dcopf` — lossless DC optimal power flow solved as a linear programme
+  with `scipy.optimize.linprog` (HiGHS), including nodal prices from the
+  balance duals, branch congestion prices, congestion rent, generator and
+  branch outages, and a direct PTDF matrix routine.  Supports the series
+  (`x/(r^2+x^2)`) and pure-reactance (`1/x`) susceptance conventions.
+- `psnb.market_cases` — PJM 5-bus (`case5_pjm`) and IEEE 14-bus market cases
+  (`case14_market`, including the congested PGLib-OPF "api" variant) from
+  PGLib-OPF v23.07 (CC BY 4.0; see `data/NOTICE`).
 - `psnb.reliability` — recursive capacity outage probability table (COPT),
   LOLP and LOLE (hours/year for an 8760-entry hourly load array).
 - `psnb.contingency` — N-1 branch outage screening on top of our own load flow:
@@ -173,10 +185,12 @@ N-1 IEEE 14-bus: 20 outages, 12 secure, 7 violations (new=8, worsened=2; PQ high
   islanding detection, convergence handling, published PGLib-OPF IEEE 14-bus
   ratings (with `ratings_from_base_case` as an optional stress-test heuristic)
   and severity-index ranking.
-- `notebooks/` — five executed teaching notebooks (load flow, short circuit,
-  economic dispatch, reliability, N-1 contingency screening) built with
-  `tools/build_notebooks.py`.
-- `examples/` — runnable validation/quickstart scripts and figure generators.
+- `notebooks/` — six executed teaching notebooks (load flow, short circuit,
+  economic dispatch, reliability, N-1 contingency screening, DC optimal power
+  flow and nodal prices) built with `tools/build_notebooks.py`.
+- `examples/` — runnable validation/quickstart scripts and figure generators
+  (`nodal_prices.py` prints the market results and writes the nodal-price
+  figure).
 - `matlab/newton_raphson_case9.m` — optional plain MATLAB/Octave companion
   script for case9 (not tested in CI).
 
@@ -201,6 +215,80 @@ dispatch solution, and the COPT/LOLP/LOLE of two identical units.
 *The LOLE curve above uses synthetic, illustrative units and a synthetic
 hourly load shape generated by `examples/lole_curve.py`; it is not measured or
 benchmark fleet data.*
+
+## Electricity market: nodal prices
+
+**Question.** In a transmission-constrained electricity market, what does one
+extra MW of demand cost at each bus, and which lines set those prices?
+
+Economic dispatch in notebook 03 ignores the network. `psnb.dcopf` adds the
+lossless DC power-flow constraints. For a branch with series impedance
+$r + jx$, the series susceptance is $b = x/(r^2 + x^2)$ (the published
+PGLib/PowerModels convention; `b = 1/x` is also available). With branch-bus
+incidence matrix $A$, bus susceptance matrix $B = A^T \mathrm{diag}(b) A$,
+generator output $P$ and demand $D$, the linear programme is
+
+$$
+\min_{P, \theta} \sum_g c_g P_g
+$$
+
+subject to nodal power balance $C P - S_{\mathrm{base}} B \theta = D$,
+generator limits and $|F_k| \le F_k^{\max}$.  The dual variables of nodal
+balance are the locational marginal prices (nodal prices); the duals of branch
+limits are congestion prices, and load payment minus generator revenue equals
+the congestion rent.
+
+![PJM 5-bus nodal prices and congested IEEE 14-bus nodal prices](docs/img/nodal_prices.png)
+
+*Left: PJM 5-bus grid with nodal prices in \$/MWh; the congested line 4–5 is
+highlighted. Right: congested IEEE 14-bus api variant nodal prices (bars) with
+the two generator costs (dashed lines); at buses 3 to 14 the price exceeds both
+generator costs because line 1–5 is full. Figure generated by
+`examples/nodal_prices.py` from PGLib-OPF v23.07 data.*
+
+Summary of the actual run (`examples/nodal_prices.py`):
+
+| Case | Cost (\$/h) | Price range (\$/MWh) | Binding line (flow / rating) | Congestion rent (\$/h) |
+| --- | ---: | ---: | :--- | ---: |
+| PJM 5-bus (`case5_pjm`) | 17,479.90 | 10.00 to 39.94 | 4–5 (240 / 240 MW) | 14,957.29 |
+| IEEE 14-bus (`case14_market()`) | 2,051.53 | 7.92 at all buses | none | 0.00 |
+| IEEE 14-bus api (`case14_market(congested=True)`) | 4,797.60 | 7.92 to 44.80 | 1–5 (128 / 128 MW) | 11,800.69 |
+
+On the PJM 5-bus case the dispatch is Alta 40.00, Park City 170.00, Solitude
+323.49, Sundance 0.00 and Brighton 466.51 MW; bus prices are \$16.98, \$26.38,
+\$30.00, \$39.94 and \$10.00/MWh at buses 1 to 5.  On the congested 14-bus case
+G1 produces 389.32 MW and G2 73.65 MW; bus prices range from \$7.92/MWh at bus
+1 to \$44.80/MWh at bus 5, above both generator costs (\$7.92 and \$23.27/MWh),
+because one more MW at bus 5 needs 2.40 MW more from G2 and 1.40 MW less from
+the cheap G1 to keep line 1–5 at its limit.  In the PJM 5-bus case, taking branch 4 (line 3–4)
+out of service lowers the cost from 17,479.90 to 14,991.25 \$/h (Braess's
+paradox). Line 4–5 stays full, but deliveries from the cheapest generator to
+bus 3 now put 10 % of their power on it instead of 32 %, so that generator can
+produce more. This is a property of the test case, not a planning
+recommendation: the open line also removes a reserve path.
+
+**Validation against the published baseline.** The three cases are compared
+with the PGLib-OPF v23.07 `BASELINE.md` DC-OPF costs, rounded to five
+significant digits:
+
+| Case | Our cost (\$/h) | Rounded (5 sig. digits) | Published baseline (\$/h) |
+| --- | ---: | ---: | ---: |
+| PJM 5-bus (`case5_pjm`) | 17,479.90 | 1.7480e4 | 1.7480e4 |
+| IEEE 14-bus (`case14_market()`) | 2,051.53 | 2.0515e3 | 2.0515e3 |
+| IEEE 14-bus api (`case14_market(congested=True)`) | 4,797.60 | 4.7976e3 | 4.7976e3 |
+
+The tests additionally check nodal prices against finite differences of the
+optimal cost for +0.01 MW demand at every bus, verify that flows equal
+`PTDF @ net injections`, check the congestion-rent identity, and confirm that
+the line model matters: with the common `1/x` simplification, line 1–5 of the
+14-bus api case carries 126.67 MW, just under its 128 MW limit, the congestion
+disappears and the cost no longer matches the published value (4,664.36 \$/h,
+all prices 23.27 \$/MWh).  Data sources and attribution are in `data/NOTICE`.
+
+**Limits.** The DC OPF is lossless, has no reactive power or voltage
+magnitudes, covers one hour, has no unit commitment, enforces no N-1 security,
+uses linear generator costs, ignores transformer taps and is demonstrated on
+standard test systems; it is not a production market-clearing engine.
 
 ## N-1 contingency & resilience screening
 
@@ -303,7 +391,14 @@ missing.
 
 - **Load flow:** generator reactive-power limits are not enforced; phase
   shifting transformers are supported by the branch model but not exercised by
-  the included cases; no DC power flow or optimal power flow is implemented.
+  the included cases.  A lossless DC power flow and DC optimal power flow are
+  implemented separately in `psnb.dcopf` (see the nodal-prices section and its
+  limits).
+- **DC optimal power flow:** lossless, no reactive power or voltage
+  magnitudes, one-hour single snapshot, no unit commitment, no N-1 security,
+  linear generator costs, transformer taps ignored and standard test systems
+  only; the series and reactance susceptance conventions can change which
+  line binds and the resulting prices.
 - **Fault calculation:** symmetrical three-phase faults only, via a flat
   prefault voltage (default 1.0 p.u.) and standard Zbus machine reactances;
   prefault load currents and fault resistance are not modelled. The IEEE cases
@@ -343,6 +438,8 @@ power-systems-notebooks/
 │   ├── cases.py
 │   ├── fault.py
 │   ├── dispatch.py
+│   ├── dcopf.py
+│   ├── market_cases.py
 │   ├── reliability.py
 │   └── contingency.py
 ├── tests/
@@ -350,6 +447,7 @@ power-systems-notebooks/
 │   ├── test_loadflow.py
 │   ├── test_fault.py
 │   ├── test_dispatch.py
+│   ├── test_dcopf.py
 │   ├── test_reliability.py
 │   └── test_contingency.py
 ├── notebooks/
@@ -357,19 +455,22 @@ power-systems-notebooks/
 │   ├── 02_short_circuit.ipynb
 │   ├── 03_economic_dispatch.ipynb
 │   ├── 04_reliability_lole.ipynb
-│   └── 05_n_minus_1_resilience.ipynb
+│   ├── 05_n_minus_1_resilience.ipynb
+│   └── 06_dc_opf_nodal_prices.ipynb
 ├── tools/build_notebooks.py
 ├── examples/
 │   ├── validate.py
 │   ├── lole_curve.py
 │   ├── n1_resilience.py
+│   ├── nodal_prices.py
 │   └── quickstart.py
 ├── data/
 │   └── NOTICE
 ├── docs/img/
 │   ├── voltage_profile_ieee14.png
 │   ├── lole_vs_peak_load.png
-│   └── n1_severity_ieee14.png
+│   ├── n1_severity_ieee14.png
+│   └── nodal_prices.png
 ├── matlab/newton_raphson_case9.m
 ├── .github/workflows/ci.yml
 ├── pyproject.toml
@@ -411,7 +512,7 @@ If you use this software in teaching or research, please cite it using
   author  = {Deniz, K{\"u}r{\c{s}}at},
   title   = {power-systems-notebooks},
   year    = {2026},
-  version = {0.2.0},
+  version = {0.3.0},
   url     = {https://github.com/Kursat6155/power-systems-notebooks},
   license = {MIT}
 }
@@ -420,9 +521,11 @@ If you use this software in teaching or research, please cite it using
 The IEEE cases are sourced from MATPOWER (`case9.m` based on Chow 1982 /
 Schulz, Turner and Ewart 1974; `case14.m` converted from the IEEE CDF file);
 please cite MATPOWER and the original case sources when reusing that data.
-IEEE 14-bus branch thermal ratings (`rate_a`) are from PGLib-OPF case
-`pglib_opf_case14_ieee` (IEEE PES PGLib-OPF, CC BY 4.0,
-https://github.com/power-grid-lib/pglib-opf); see `data/NOTICE`.
+IEEE 14-bus branch thermal ratings (`rate_a`) and the market-case data
+(`pglib_opf_case5_pjm`, `pglib_opf_case14_ieee` and its congested api variant)
+are from PGLib-OPF v23.07 (IEEE PES PGLib-OPF, CC BY 4.0,
+https://github.com/power-grid-lib/pglib-opf); the 5-bus system is originally
+from Li and Bo (2010).  See `data/NOTICE`.
 
 ## Author
 

@@ -13,9 +13,11 @@ from .contingency import (
     resilience_summary,
     severity_index,
 )
+from .dcopf import DcOpfError, DcOpfResult, MarketGenerator, dc_opf, ptdf
 from .dispatch import DispatchResult, GeneratorCost, economic_dispatch
 from .fault import FaultResult, symmetrical_fault
 from .loadflow import BranchFlow, LoadFlowError, LoadFlowResult, run_loadflow
+from .market_cases import case5_pjm, case14_market
 from .reliability import (
     CapacityState,
     GeneratingUnit,
@@ -29,7 +31,7 @@ from .reliability import (
 )
 from .ybus import Bus, Generator, Line, Network, Transformer, build_ybus
 
-__version__ = "0.2.0"
+__version__ = "0.3.0"
 
 __all__ = [
     "BaseCaseResult",
@@ -38,6 +40,8 @@ __all__ = [
     "Bus",
     "CapacityState",
     "ContingencyResult",
+    "DcOpfError",
+    "DcOpfResult",
     "DispatchResult",
     "FaultResult",
     "Generator",
@@ -46,6 +50,7 @@ __all__ = [
     "Line",
     "LoadFlowError",
     "LoadFlowResult",
+    "MarketGenerator",
     "Network",
     "ReliabilityResult",
     "ResilienceSummary",
@@ -56,12 +61,16 @@ __all__ = [
     "build_ybus",
     "capacity_outage_table",
     "case14",
+    "case14_market",
+    "case5_pjm",
     "case9",
+    "dc_opf",
     "economic_dispatch",
     "load_duration_curve",
     "loss_of_load_expectation",
     "loss_of_load_probability",
     "n_minus_1",
+    "ptdf",
     "ratings_from_base_case",
     "ratings_pglib_case14",
     "reliability_indices",

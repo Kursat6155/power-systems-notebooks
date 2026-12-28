@@ -24,3 +24,27 @@ Published `rate_a` values in MVA by from-to bus pair:
 
 The underlying IEEE 14-bus network data in `psnb.case14()` are transcribed
 from MATPOWER's `case14.m` (see `src/psnb/cases.py` and the README).
+
+## Market cases (PGLib-OPF v23.07)
+
+The DC optimal power flow market cases in `psnb.market_cases` (`case5_pjm`
+and `case14_market`) use network, load, generator-limit and cost data from
+PGLib-OPF v23.07:
+
+- Source: PGLib-OPF v23.07, https://github.com/power-grid-lib/pglib-opf
+  (`pglib_opf_case5_pjm.m`, `pglib_opf_case14_ieee.m` and the congested "api"
+  variant)
+- Attribution: IEEE PES PGLib-OPF
+- License: Creative Commons Attribution 4.0 International (CC BY 4.0),
+  https://creativecommons.org/licenses/by/4.0/
+
+The five-bus system originates from F. Li and R. Bo, "Small Test Systems for
+Power System Economic Studies", IEEE PES General Meeting, 2010. The IEEE
+14-bus network data are transcribed from MATPOWER's `case14.m` (see
+`src/psnb/cases.py`).
+
+The series susceptance convention `b = x / (r^2 + x^2)` follows the published
+PGLib/PowerModels DC-OPF baseline; transformer taps are ignored in the DC
+model. Published DC-OPF baseline costs (PGLib-OPF `BASELINE.md`, five
+significant digits) are 1.7480e4 $/h for case5_pjm, 2.0515e3 $/h for case14
+and 4.7976e3 $/h for the congested case14 variant.

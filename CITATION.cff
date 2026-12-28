@@ -2,12 +2,12 @@ cff-version: 1.2.0
 message: "If you use this software in teaching or research, please cite it as below."
 type: software
 title: "power-systems-notebooks"
-abstract: "Classic power-system calculations — load flow, short circuit, economic dispatch and generation reliability — implemented from first principles in Python and cross-checked against pandapower, with N-1 contingency and resilience screening."
+abstract: "Classic power-system calculations — load flow, short circuit, economic dispatch, DC optimal power flow with nodal prices, generation reliability and N-1 contingency screening — implemented from first principles in Python and cross-checked against pandapower and published PGLib-OPF baselines."
 authors:
   - family-names: "Deniz"
     given-names: "Kürşat"
-version: "0.2.0"
-date-released: "2026-12-16"
+version: "0.3.0"
+date-released: "2026-12-28"
 license: MIT
 repository-code: "https://github.com/Kursat6155/power-systems-notebooks"
 keywords:
@@ -15,6 +15,8 @@ keywords:
   - load flow
   - short circuit
   - economic dispatch
+  - dc optimal power flow
+  - nodal prices
   - reliability
   - n-1 contingency
   - resilience

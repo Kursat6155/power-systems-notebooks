@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.3.0 — 2026-12-28
+
+- Added `dcopf.py`: lossless DC optimal power flow (`dc_opf`) solved with
+  `scipy.optimize.linprog(method="highs")`, including nodal prices from the
+  nodal-balance duals, branch congestion prices, congestion rent, generator and
+  branch outage handling, and series (`x/(r^2+x^2)`) or pure-reactance (`1/x`)
+  susceptance conventions plus a direct `ptdf` routine.
+- Added `market_cases.py` with PGLib-OPF v23.07 market data: `case5_pjm`,
+  `case14_market()` and the congested `case14_market(congested=True)` api
+  variant; attributed in `data/NOTICE` (CC BY 4.0; 5-bus system from Li and Bo,
+  2010).
+- Added `tests/test_dcopf.py`: published PGLib baseline DC costs at five
+  significant digits, merit-order check with `limits=False`, nodal prices
+  against finite differences, congestion-rent identity, generator optimality
+  conditions, PTDF flow identity, a hand-solved three-bus case, the documented
+  `1/x` line-model finding, the case5 branch-4 outage cost reduction and error
+  handling.
+- Added executed notebook `06_dc_opf_nodal_prices.ipynb` (beginner two-bus
+  hand calculation, intermediate five-bus market and equations, advanced
+  congestion prices, line outage and line model, with three exercises and
+  answers), example `examples/nodal_prices.py` and figure
+  `docs/img/nodal_prices.png`.
+- Added README section "Electricity market: nodal prices" with results table,
+  figure, validation against the published PGLib-OPF baseline and limits;
+  added SciPy as a runtime dependency and bumped version to 0.3.0.
+
 ## 0.2.0 — 2026-12-16
 
 - Added `contingency.py`: N-1 branch outage screening (`n_minus_1`) with

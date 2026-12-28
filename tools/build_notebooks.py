@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build and execute the five teaching notebooks.
+"""Build and execute the six teaching notebooks.
 
 Without ``--check`` the notebooks are written to ``notebooks/`` with stored
 outputs.  With ``--check`` every notebook is executed in memory and nothing
@@ -968,12 +968,386 @@ MATPOWER data (bus 9 has a 19 Mvar shunt capacitor).
 ]
 
 
+NOTEBOOK_06 = [
+    (
+        "markdown",
+        r"""# 06 — DC Optimal Power Flow and Nodal Prices
+
+Economic dispatch in notebook 03 ignored the transmission network.  Here the
+network enters through the lossless DC power-flow approximation: the flow on
+branch $k$, from bus $i$ to bus $j$, is linear in the bus angles
+
+$$
+F_k = S_{\mathrm{base}}\thinspace b_k (\theta_i - \theta_j),
+\qquad
+b_k = \frac{x_k}{r_k^2 + x_k^2},
+$$
+
+with angles in radians, susceptance $b_k$ in per unit, base power
+$S_{\mathrm{base}}$ in MVA and flow in MW.  The convention above is the
+**series** susceptance used by the published PGLib/PowerModels DC-OPF
+baseline; the alternative pure-reactance convention uses $b_k = 1/x_k$.
+Transformer taps are ignored in both.
+
+For a network with branch-bus incidence matrix $A$ and bus susceptance matrix
+$B = A^{T} \mathrm{diag}(b) A$, the optimal power flow is the linear programme
+
+$$
+\min_{P,\theta} \sum_g c_g P_g
+$$
+
+subject to nodal power balance, generator limits and branch limits:
+
+$$
+C P - S_{\mathrm{base}} B \theta = D,
+\qquad
+P_g^{\min} \le P_g \le P_g^{\max},
+\qquad
+|F_k| \le F_k^{\max},
+$$
+
+where $C$ maps generators to buses, $D$ is the bus demand vector in MW and
+$F_k^{\max}$ is the branch rating.  The dual variable of the balance equation
+at bus $b$ is the **nodal price** $\lambda_b$ (the marginal cost of one more
+MWh at that bus), and the dual variable of a binding branch limit is the
+**congestion price** $\mu_k \ge 0$ in \$/MWh.  Total load payment minus
+generator revenue equals the congestion rent $\sum_k \mu_k F_k^{\max}$.
+""",
+    ),
+    (
+        "code",
+        "import matplotlib.pyplot as plt\n"
+        "import numpy as np\n"
+        "\n"
+        "from psnb import (\n"
+        "    Bus,\n"
+        "    Line,\n"
+        "    MarketGenerator,\n"
+        "    Network,\n"
+        "    case5_pjm,\n"
+        "    case14_market,\n"
+        "    dc_opf,\n"
+        "    ptdf,\n"
+        ")",
+    ),
+    ("code", STYLE),
+    (
+        "markdown",
+        r"""## Beginner — one line and two prices solved by hand
+
+Two buses are joined by one line with reactance $x = 0.1$ p.u., base 100 MVA,
+so $b = 10$ p.u.  Bus 1 has a cheap generator G1 (cost 10 \$/MWh, up to
+200 MW) and bus 2 has an expensive generator G2 (cost 50 \$/MWh, up to
+200 MW).  The load is 100 MW at bus 2, and the line is limited to 60 MW.
+
+Without the line limit G1 would serve all 100 MW.  With the limit, bus 1 can
+send at most 60 MW, so G1 produces 60 MW and G2 produces the remaining 40 MW:
+
+$$
+\text{cost} = 60 \times 10 + 40 \times 50 = 2600
+$$
+
+in dollars per hour.
+
+What are the two nodal prices?  One more MWh at bus 1 is supplied by G1 at
+its marginal cost, so $\lambda_1 = 10$ \$/MWh.  One more MWh at bus 2 cannot
+arrive on the saturated line and must be produced locally by G2, so
+$\lambda_2 = 50$ \$/MWh.  The line congestion price is $\mu = 40$ \$/MWh and
+the rent is $40 \times 60 = 2400$ \$/h, equal to load payment
+$100 \times 50 = 5000$ \$/h minus generator revenue $60 \times 10 + 40 \times 50
+= 2600$ \$/h.
+""",
+    ),
+    (
+        "code",
+        r'''two_bus = Network(
+    name="two-bus hand example",
+    base_mva=100.0,
+    buses=[Bus("1", bus_type="slack"), Bus("2", pd=1.0)],
+    lines=[Line("1", "2", 0.0, 0.1, rate_a=60.0)],
+)
+two_gens = [
+    MarketGenerator("G1", "1", 10.0, 200.0),
+    MarketGenerator("G2", "2", 50.0, 200.0),
+]
+hand = dc_opf(two_bus, two_gens, susceptance="reactance")
+print("Dispatch (MW):", hand.dispatch_mw)
+print("Prices ($/MWh):", hand.prices)
+print(f"Cost: {hand.cost_per_h:.2f} $/h")
+print(f"Line flow: {hand.flows_mw[0]:.2f} MW")
+print(f"Congestion price: {hand.congestion_price[0]:.2f} $/MWh")
+print(f"Congestion rent: {hand.congestion_rent:.2f} $/h")
+assert abs(hand.dispatch_mw["G1"] - 60.0) < 1e-6
+assert abs(hand.dispatch_mw["G2"] - 40.0) < 1e-6
+assert abs(hand.cost_per_h - 2600.0) < 1e-6
+assert abs(hand.prices["1"] - 10.0) < 1e-6
+assert abs(hand.prices["2"] - 50.0) < 1e-6
+assert abs(hand.congestion_rent - 2400.0) < 1e-6''',
+    ),
+    (
+        "markdown",
+        r"""## Intermediate — the equations and the five-bus market
+
+For a connected network the branch flows can be written directly as linear
+functions of the net bus injections $P_{\mathrm{net}} = C P - D$:
+
+$$
+F = \mathrm{PTDF}\thinspace P_{\mathrm{net}},
+\qquad
+\mathrm{PTDF} = \mathrm{diag}(b)\thinspace A_{r}\thinspace B_{rr}^{-1},
+$$
+
+where the subscript $r$ removes the reference (slack) bus row and column from
+$A$ and $B$.  The function `psnb.dcopf.ptdf` builds this matrix from the
+reduced susceptance matrix without calling an optimiser.  The OPF itself is
+solved as a linear programme with `scipy.optimize.linprog(method="highs")`;
+the nodal prices are the dual variables of the nodal balance equations.
+
+The PJM five-bus market (`case5_pjm`) has 1000 MW of load (300 MW at bus 2,
+300 MW at bus 3, 400 MW at bus 4), five generators and six branches.  Line
+4-5 is rated 240 MW, and that limit turns out to bind.  The published
+PGLib-OPF baseline DC cost is $1.7480 \times 10^4$ \$/h (five significant
+digits).
+""",
+    ),
+    (
+        "code",
+        r'''net5, gens5 = case5_pjm()
+res5 = dc_opf(net5, gens5)
+print(f"PJM 5-bus cost: {res5.cost_per_h:.4f} $/h")
+print(f"{'Generator':<12} {'Bus':>3} {'P (MW)':>10} {'Cost':>8} {'Price':>8}")
+for gen in gens5:
+    print(
+        f"{gen.name:<12} {gen.bus:>3} {res5.dispatch_mw[gen.name]:10.3f} "
+        f"{gen.cost:8.2f} {res5.prices[gen.bus]:8.3f}"
+    )
+print("\nBus prices ($/MWh):")
+for bus in net5.buses:
+    print(f"  bus {bus.name}: {res5.prices[bus.name]:.4f}")
+print("\nBranch flows (MW) and congestion prices ($/MWh):")
+for k, branch in enumerate(net5.branches()):
+    print(
+        f"  {branch.from_bus}-{branch.to_bus}: flow {res5.flows_mw[k]:8.2f} MW, "
+        f"rating {branch.rate_a:5.0f} MW, mu {res5.congestion_price[k]:7.3f}"
+    )
+assert abs(res5.load_payment - res5.generator_revenue - res5.congestion_rent) < 1e-6
+
+# The flows must equal PTDF times net bus injections.
+net_injection = np.zeros(len(net5.buses))
+index = net5.bus_index()
+for gen in gens5:
+    net_injection[index[gen.bus]] += res5.dispatch_mw[gen.name]
+for bus in net5.buses:
+    net_injection[index[bus.name]] -= bus.pd * net5.base_mva
+flows_from_ptdf = ptdf(net5, "4") @ net_injection
+flows_opf = np.array([res5.flows_mw[k] for k in range(len(net5.branches()))])
+print("\nMax |OPF flow - PTDF flow| (MW):", float(np.max(np.abs(flows_opf - flows_from_ptdf))))
+assert np.max(np.abs(flows_opf - flows_from_ptdf)) < 1e-6''',
+    ),
+    (
+        "markdown",
+        r"""## Advanced — congestion, surprising prices and the line model
+
+### Why a price can exceed the cost of every generator
+
+The congested IEEE 14-bus "api" variant (`case14_market(congested=True)`) has
+only two generators, costing 7.92 and 23.27 \$/MWh, yet many bus prices rise
+above 40 \$/MWh.  A nodal price is the cost of delivering one more
+MWh to that bus, and with a full line that takes both generators.
+
+Take bus 5.  G2 alone cannot serve one more MW there, because part of its
+extra output would flow over line 1-5, which is already at its limit.  To keep
+that line at 128 MW, G1 must go **down** by 1.403 MW while G2 goes **up** by
+2.403 MW:
+
+$$
+2.403 \times 23.27 - 1.403 \times 7.92 \approx 44.8
+$$
+
+in dollars per MWh.  The extra MW costs almost twice the most expensive
+generator because cheap output is given up to make room on the line.  Only
+line 1-5 binds, and its congestion price is 92.19 \$/MWh.
+""",
+    ),
+    (
+        "code",
+        r'''net14, gens14 = case14_market(congested=True)
+res14 = dc_opf(net14, gens14)
+print(f"IEEE 14-bus api cost: {res14.cost_per_h:.4f} $/h")
+for gen in gens14:
+    print(
+        f"  {gen.name}: {res14.dispatch_mw[gen.name]:8.3f} MW "
+        f"(cost {gen.cost:.4f} $/MWh, pmax {gen.pmax_mw:.0f} MW)"
+    )
+print("\nNodal prices ($/MWh):")
+for bus in net14.buses:
+    print(f"  bus {bus.name:>2}: {res14.prices[bus.name]:8.4f}")
+max_price = max(res14.prices.values())
+max_gen_cost = max(gen.cost for gen in gens14)
+print(
+    f"\nHighest nodal price {max_price:.4f} $/MWh "
+    f"vs highest generator cost {max_gen_cost:.4f} $/MWh"
+)
+assert max_price > max_gen_cost
+binding = [k for k, mu in res14.congestion_price.items() if mu > 1e-6]
+print("Binding branches:", binding, "-> congestion prices:",
+      [round(res14.congestion_price[k], 4) for k in binding])
+assert abs(res14.load_payment - res14.generator_revenue - res14.congestion_rent) < 1e-6
+
+fig, ax = plt.subplots(figsize=(9.0, 4.4), dpi=140)
+x = np.arange(len(net14.buses))
+ax.bar(x, [res14.prices[bus.name] for bus in net14.buses], color=BLUE, label="nodal price")
+ax.axhline(gens14[0].cost, color=ORANGE, linestyle="--", linewidth=1.4, label="G1 cost")
+ax.axhline(gens14[1].cost, color="#CC79A7", linestyle="--", linewidth=1.4, label="G2 cost")
+ax.set_xticks(x, [bus.name for bus in net14.buses])
+ax.set_xlabel("Bus")
+ax.set_ylabel("Price ($/MWh)")
+ax.set_title("Congested IEEE 14-bus: nodal prices exceed both generator costs")
+ax.grid(True, axis="y", alpha=0.3, linestyle="--")
+ax.set_axisbelow(True)
+for spine in ax.spines.values():
+    spine.set_color(GRID)
+ax.legend(frameon=False, ncol=3)
+fig.tight_layout()
+plt.show()
+
+# A nodal price equals the finite-difference cost of +0.01 MW demand at that bus.
+demand = {bus.name: bus.pd * net14.base_mva for bus in net14.buses}
+demand["14"] += 0.01
+bumped = dc_opf(net14, gens14, demand_mw=demand)
+fd = (bumped.cost_per_h - res14.cost_per_h) / 0.01
+print(f"Finite-difference price at bus 14: {fd:.4f} $/MWh "
+      f"(reported {res14.prices['14']:.4f})")
+assert abs(fd - res14.prices["14"]) < 1e-2''',
+    ),
+    (
+        "markdown",
+        r"""### Why removing a line can lower the cost
+
+Each line adds a path, but it also adds a constraint: power divides between
+paths by their impedance, not by choice.  A line can therefore push flow onto
+a bottleneck.
+
+In the five-bus case line 4-5 is full before and after the outage.  What
+changes is how much of it each delivery uses.  With line 3-4 in service, 32 %
+of the power sent from Brighton (bus 5) to the load at bus 3 passes over line
+4-5.  With line 3-4 open, only 10 % does.  The same 240 MW limit then lets
+Brighton, the cheapest generator, produce 594 MW instead of 467 MW, and the
+cost falls by 14 %.
+
+This is Braess's paradox in a power grid.  It is a property of this case and
+not a recommendation: opening a line removes a reserve path, and this model
+does not check whether the grid survives the next outage.
+""",
+    ),
+    (
+        "code",
+        r'''outage4 = dc_opf(net5, gens5, outage=4)
+print(f"Intact cost: {res5.cost_per_h:.4f} $/h")
+print(f"Outage of branch 4 (3-4): {outage4.cost_per_h:.4f} $/h")
+print(f"Cost reduction: {res5.cost_per_h - outage4.cost_per_h:.4f} $/h")
+print("Outage dispatch (MW):", {k: round(v, 2) for k, v in outage4.dispatch_mw.items()})
+print("Outage prices ($/MWh):", {k: round(v, 3) for k, v in outage4.prices.items()})
+print("Outage binding congestion prices:",
+      {k: round(v, 3) for k, v in outage4.congestion_price.items() if v > 1e-6})
+assert outage4.cost_per_h < res5.cost_per_h''',
+    ),
+    (
+        "markdown",
+        r"""### How the line model changes the answer
+
+The branch susceptance can be defined as $b = x/(r^2 + x^2)$ (**series**
+convention, the published PGLib baseline) or $b = 1/x$ (**reactance**
+convention).  The IEEE 14-bus lines have resistance that is not negligible
+compared with reactance, so the two conventions weight the branches
+differently, change the PTDF values and change which limit binds.  On the
+congested 14-bus case the series convention binds line 1-5 and costs
+4797.60 \$/h.  With the reactance convention the same line carries 126.67 MW,
+just under its 128 MW limit, so no branch binds, all nodal prices equal
+G2's cost of 23.2695 \$/MWh, and the cost is 4664.36 \$/h.
+A difference of about 1 % in one flow decides whether the market is
+congested, so the line model must be stated when reporting DC-OPF results.
+""",
+    ),
+    (
+        "code",
+        r'''res14_react = dc_opf(net14, gens14, susceptance="reactance")
+print(f"Series convention:    cost {res14.cost_per_h:.4f} $/h, "
+      f"max congestion price {max(res14.congestion_price.values()):.4f} $/MWh")
+print(f"Reactance convention: cost {res14_react.cost_per_h:.4f} $/h, "
+      f"max congestion price {max(res14_react.congestion_price.values()):.4f} $/MWh")
+react_prices = list(res14_react.prices.values())
+print(f"Reactance price spread: {max(react_prices) - min(react_prices):.3e} $/MWh")
+assert res14_react.cost_per_h < res14.cost_per_h
+assert max(res14_react.congestion_price.values()) < 1e-6
+assert max(react_prices) - min(react_prices) < 1e-6''',
+    ),
+    (
+        "markdown",
+        r"""## Interpretation and limitations
+
+The two-bus example reproduces the hand calculation exactly, and the
+finite-difference check confirms the dual interpretation of nodal prices.
+The five-bus, 14-bus and congested-variant costs round to the published
+PGLib-OPF baseline DC costs (1.7480e4, 2.0515e3 and 4.7976e3 \$/h at five
+significant digits).
+
+Limits to keep in mind: the model is **lossless**, has **no reactive power or
+voltage magnitudes**, covers **one hour**, has **no unit commitment** (all
+generators are available and start-up costs are ignored), enforces **no N-1
+security**, and uses standard **test systems** rather than measured utility
+data.  Generator costs are linear, not quadratic, and transformer taps are
+ignored.  This is a teaching model of market clearing and locational marginal
+pricing, not a production market solver.
+""",
+    ),
+    (
+        "markdown",
+        r"""## Exercises
+
+1. **Beginner.** In the two-bus example above, the line limit is changed from
+   60 MW to 30 MW.  Find the dispatch, total cost, both nodal prices and the
+   congestion rent.
+2. **Intermediate.** In the five-bus PJM case, hold all loads fixed and add
+   0.01 MW of demand at bus 5.  Use `dc_opf` to estimate the nodal price at
+   bus 5 from the cost increase per MW.  Which value do you get, and why?
+3. **Advanced.** In the congested IEEE 14-bus api case, why are all nodal
+   prices equal under the $1/x$ susceptance convention, and what value do
+   they take?
+
+### Answers
+
+1. Bus 1 can send only 30 MW, so G1 produces 30 MW and G2 produces 70 MW:
+   cost $30 \times 10 + 70 \times 50 = 3800$ \$/h.  The prices are still
+   $\lambda_1 = 10$ \$/MWh and $\lambda_2 = 50$ \$/MWh because both generators
+   remain between their limits.  The line congestion price is
+   $\mu = 50 - 10 = 40$ \$/MWh, and the rent is $40 \times 30 = 1200$ \$/h,
+   matching load payment $100 \times 50 = 5000$ \$/h minus generator revenue
+   $30 \times 10 + 70 \times 50 = 3800$ \$/h.
+2. The cost increases by about $0.01 \times 10 = 0.10$ dollars per hour, giving a
+   marginal price of 10 \$/MWh, equal to `res5.prices["5"]`.  Brighton at bus 5
+   is the marginal unit (cost 10 \$/MWh) and has 133.5 MW of headroom, so it
+   serves the extra load locally; no line flow
+   changes.  More generally, the finite difference of
+   the optimal cost is the nodal price in the LP dual sense.
+3. Under $b = 1/x$ the relative branch weights change enough that line 1-5 no
+   longer binds: the solution becomes uncongested, so all buses share one
+   price.  Generator G1 (cost 7.920951 \$/MWh) reaches its 398 MW limit and G2
+   (cost 23.269494 \$/MWh) supplies the remaining 64.97 MW of the 462.97 MW
+   load, so every bus price equals 23.269494 \$/MWh and total cost is
+   4664.36 \$/h.
+""",
+    ),
+]
+
+
 NOTEBOOKS = {
     "01_load_flow.ipynb": NOTEBOOK_01,
     "02_short_circuit.ipynb": NOTEBOOK_02,
     "03_economic_dispatch.ipynb": NOTEBOOK_03,
     "04_reliability_lole.ipynb": NOTEBOOK_04,
     "05_n_minus_1_resilience.ipynb": NOTEBOOK_05,
+    "06_dc_opf_nodal_prices.ipynb": NOTEBOOK_06,
 }
 
 
@@ -983,7 +1357,7 @@ SETUP = """# Installs the package when it is missing, for example in Google Cola
 import importlib.util
 
 if importlib.util.find_spec("psnb") is None:
-    %pip install -q git+https://github.com/Kursat6155/power-systems-notebooks@v0.2.0"""
+    %pip install -q git+https://github.com/Kursat6155/power-systems-notebooks@v0.3.0"""
 
 
 def with_setup(filename: str, cells: list[tuple[str, str]]) -> list[tuple[str, str]]:
