@@ -1053,9 +1053,8 @@ What are the two nodal prices?  One more MWh at bus 1 is supplied by G1 at
 its marginal cost, so $\lambda_1 = 10$ \$/MWh.  One more MWh at bus 2 cannot
 arrive on the saturated line and must be produced locally by G2, so
 $\lambda_2 = 50$ \$/MWh.  The line congestion price is $\mu = 40$ \$/MWh and
-the rent is $40 \times 60 = 2400$ \$/h, equal to load payment
-$100 \times 50 = 5000$ \$/h minus generator revenue $60 \times 10 + 40 \times 50
-= 2600$ \$/h.
+the rent is 40 × 60 = 2400 \$/h, equal to load payment
+100 × 50 = 5000 \$/h minus generator revenue 60 × 10 + 40 × 50 = 2600 \$/h.
 """,
     ),
     (
