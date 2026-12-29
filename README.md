@@ -1,9 +1,6 @@
-# power-systems-notebooks
+# Power Systems Notebooks: Load Flow, Short Circuits and Market Prices in Python
 
-Classic power-system calculations — load flow, short circuit, economic dispatch,
-DC optimal power flow with nodal prices, generation reliability and N-1
-contingency/resilience screening — implemented from first principles in Python
-and cross-checked against pandapower and published PGLib-OPF baselines.
+Classic power-system calculations (load flow, short circuit, economic dispatch, DC optimal power flow with nodal prices, generation reliability and N-1 contingency/resilience screening) implemented from first principles in Python and cross-checked against pandapower and published PGLib-OPF baselines.
 
 [![CI](https://github.com/Kursat6155/power-systems-notebooks/actions/workflows/ci.yml/badge.svg)](https://github.com/Kursat6155/power-systems-notebooks/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
@@ -489,6 +486,13 @@ power-systems-notebooks/
 - [fewer-lines-more-power](https://github.com/Kursat6155/fewer-lines-more-power): switch off power lines and deliver more, with a proven maximum
 
 All projects by topic: [topic explorer](https://kursat6155.github.io/strategos-portfolio/).
+
+## Related simulations
+
+- [RLC Circuits](https://eigenarium.com/en/sim/rlc-circuits/): impedance, phasors and resonance in one circuit.
+- [Linear Transformations](https://eigenarium.com/en/sim/linear-transformations/): matrices as maps, useful before the network equations.
+
+[Eigenarium](https://eigenarium.com/en/) is my free, open collection of interactive science simulations.
 
 ## Contributing
 
